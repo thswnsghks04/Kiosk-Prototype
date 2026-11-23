@@ -1,0 +1,55 @@
+{
+  "menus": [
+    {
+      "id": "m1",
+      "name": "돈까스",
+      "price": 6500,
+      "soldOut": false,
+      "options": [
+        { "id": "o1", "type": "set", "name": "세트 변경 (음료+샐러드 추가)", "price": 1500, "soldOut": false },
+        { "id": "o2", "type": "drink", "name": "콜라 추가", "price": 1000, "soldOut": false }
+      ]
+    },
+    {
+      "id": "m2",
+      "name": "제육볶음",
+      "price": 7000,
+      "soldOut": false,
+      "options": [
+        { "id": "o3", "type": "spicy", "name": "맵게", "price": 0, "soldOut": false }
+      ]
+    },
+    {
+      "id": "m3",
+      "name": "치킨까스",
+      "price": 7500,
+      "soldOut": true,
+      "options": []
+    },
+    {
+      "id": "m4",
+      "name": "김치찌개",
+      "price": 6000,
+      "soldOut": false,
+      "options": [
+        { "id": "o4", "type": "topping", "name": "계란후라이 추가", "price": 500, "soldOut": true }
+      ]
+    },
+    {
+      "id": "m5",
+      "name": "비빔밥",
+      "price": 6500,
+      "soldOut": false,
+      "options": []
+    },
+    {
+      "id": "m6",
+      "name": "라면",
+      "price": 4000,
+      "soldOut": false,
+      "options": [
+        { "id": "o5", "type": "topping", "name": "만두 추가", "price": 1000, "soldOut": false }
+      ]
+    }
+  ]
+}
