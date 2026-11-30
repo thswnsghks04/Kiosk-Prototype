@@ -3,9 +3,12 @@
 
   설계 기준: 이 키오스크의 1차 사용자는 화면을 보지 않고 음성과 터치로
   조작합니다. 그래서 "예쁜 장식"보다 "포커스된 항목이 확실히 구분되는 것"과
-  "글자가 멀리서도 읽히는 것"을 우선합니다. 카드형 그림자나 둥근 모서리
-  남발 대신, 한 번에 하나의 큰 목록만 보여주고 굵은 경계선으로 항목을
-  나눕니다.
+  "글자가 멀리서도 읽히는 것"을 우선합니다.
+
+  PC 웹(터치스크린 없는 넓은 모니터)에서 구동하는 것을 기준으로, 항목
+  목록은 화면 너비에 따라 여러 열로 자동 배치되는 그리드로 짜서 가로
+  공간을 채웁니다. 각 항목은 독립된 박스(카드)로 분리해 마우스로도
+  어디가 한 항목인지 쉽게 구분되게 합니다.
 
   .screen / .is-active 클래스 동작은 screens.js가 제어하므로 유지해야 합니다.
 */
@@ -22,7 +25,7 @@
   --done-dot: #3f7a56;
 
   --radius: 10px;
-  --gutter: 32px;
+  --gutter: clamp(32px, 4vw, 80px);
 }
 
 * {
@@ -102,7 +105,8 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  align-items: flex-start;
+  align-items: center;
+  text-align: center;
   gap: 16px;
 }
 
@@ -156,6 +160,10 @@ h2 {
   padding: 0;
   overflow-y: auto;
   flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 18px;
+  align-content: start;
 }
 
 .item-list li {
@@ -163,20 +171,16 @@ h2 {
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  font-size: 1.45rem;
+  font-size: 1.3rem;
   font-weight: 500;
-  padding: 26px 20px;
-  border-bottom: 1px solid var(--surface-border);
-}
-
-.item-list li:first-child {
-  border-top: 1px solid var(--surface-border);
+  padding: 26px 24px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius);
 }
 
 .item-list li.is-focused {
-  background: var(--surface);
-  border-radius: var(--radius);
-  border-color: transparent;
+  border-color: var(--accent);
   outline: 3px solid var(--accent);
   outline-offset: -3px;
 }
@@ -196,6 +200,11 @@ h2 {
   flex-shrink: 0;
 }
 
+.item-list--summary {
+  grid-template-columns: 1fr;
+  max-width: 560px;
+}
+
 .item-list--summary li {
   font-size: 1.3rem;
   font-weight: 500;
@@ -206,7 +215,7 @@ h2 {
   font-weight: 700;
   color: var(--accent);
   margin: 0 0 4px;
-  text-align: right;
+  max-width: 560px;
 }
 
 .order-no {
@@ -221,6 +230,7 @@ h2 {
   font-weight: 600;
   color: var(--danger);
   margin: 0 0 4px;
+  max-width: 560px;
 }
 
 /* 키보드/스위치 접근성을 쓰는 경우를 위한 포커스 표시 (터치 전용이어도 유지) */
