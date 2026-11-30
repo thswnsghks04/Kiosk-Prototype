@@ -1,6 +1,6 @@
 // screens.js — 담당 2: 화면·상태 관리
 //
-// 책임: 5단계 화면 전환, 주문 상태(state) 관리, cmd 이벤트를 받아
+// 책임: 6단계 화면 전환(시작-메뉴-옵션-주문 확인-결제-완료), 주문 상태(state) 관리, cmd 이벤트를 받아
 //       상태를 바꾸고 화면을 다시 그립니다.
 //
 // 음성 안내는 이 파트 범위에서 제외했습니다. (speechSynthesis 호출,
@@ -15,16 +15,28 @@ import { EVT, on, emit } from "./events.js";
 // ------------------------------------------------------------------
 
 const state = {
-  step: "start", // "start" | "menu" | "option" | "confirm" | "done"
+  step: "start", // "start" | "menu" | "option" | "confirm" | "pay" | "done"
   focusIndex: 0,
   menus: [],       // 서버에서 받아온 메뉴 목록
   currentMenu: null, // 옵션 단계에서 선택 중인 메뉴
   cart: [],        // [{ menuId, name, price, options: [{id,name,price}], qty }]
   totalPrice: 0,
   orderNo: null,
+  paymentMethod: null, // 결제 단계에서 고른 결제 수단 { id, name }
+  paying: false,       // 결제 처리 중이면 true (그동안 다른 입력은 무시)
 };
 
-const STEP_ORDER = ["start", "menu", "option", "confirm", "done"];
+const STEP_ORDER = ["start", "menu", "option", "confirm", "pay", "done"];
+
+// 결제 수단 목록. 프로토타입이라 실제 결제는 하지 않고, 고르면 잠시 "결제 중"을
+// 보여준 뒤 주문을 서버에 보냅니다. 실제 결제 연동은 범위 밖입니다.
+const PAY_METHODS = [
+  // withText: "~로/~으로" 조사를 붙인 문구 (안내 문장에 그대로 씁니다)
+  { id: "card", name: "신용·체크카드", withText: "신용·체크카드로", soldOut: false },
+  { id: "easypay", name: "간편결제 (QR)", withText: "간편결제로", soldOut: false },
+  { id: "studentcard", name: "학생증 (교내 포인트)", withText: "학생증으로", soldOut: false },
+];
+const PAY_DELAY_MS = 1200; // "결제 중" 표시 시간 (실제 단말기 대기 시간을 흉내냄)
 
 // ------------------------------------------------------------------
 // 초기화: 메뉴 데이터 불러오기
@@ -63,6 +75,7 @@ function render() {
   if (state.step === "menu") renderMenuList();
   if (state.step === "option") renderOptionList();
   if (state.step === "confirm") renderConfirm();
+  if (state.step === "pay") renderPay();
   if (state.step === "done") renderDone();
 }
 
@@ -139,11 +152,39 @@ function renderConfirm() {
   });
   document.getElementById("total-price").textContent =
     `총액: ${state.totalPrice.toLocaleString()}원`;
-  setOrderError(""); // 확인 화면에 들어올 때마다 이전 에러 메시지는 지움
+}
+
+function renderPay() {
+  document.getElementById("pay-total").textContent =
+    `결제 금액: ${state.totalPrice.toLocaleString()}원`;
+
+  const ul = document.getElementById("pay-list");
+  ul.innerHTML = "";
+  PAY_METHODS.forEach((method, idx) => {
+    const li = document.createElement("li");
+    li.dataset.id = method.id;
+    li.dataset.name = method.name;
+    li.dataset.price = "0";
+    li.dataset.soldout = "false";
+    li.textContent = method.name;
+    li.classList.toggle("is-focused", idx === state.focusIndex);
+    ul.appendChild(li);
+  });
+
+  const status = document.getElementById("pay-status");
+  if (state.paying) {
+    status.hidden = false;
+    status.textContent = `${state.paymentMethod.withText} 결제하는 중입니다…`;
+  } else {
+    status.hidden = true;
+  }
 }
 
 function renderDone() {
   document.getElementById("order-no").textContent = `주문번호: ${state.orderNo}`;
+  document.getElementById("paid-with").textContent = state.paymentMethod
+    ? `${state.paymentMethod.withText} ${state.totalPrice.toLocaleString()}원 결제했습니다.`
+    : "";
 }
 
 function setOrderError(text) {
@@ -174,6 +215,7 @@ function getCurrentList() {
     const options = state.currentMenu ? state.currentMenu.options : [];
     return [{ id: "none", name: "옵션 없이 담기", price: 0, soldOut: false }, ...options];
   }
+  if (state.step === "pay") return PAY_METHODS;
   return [];
 }
 
@@ -186,6 +228,7 @@ function findItemById(itemId) {
 // ------------------------------------------------------------------
 
 on(EVT.NAVIGATE, ({ dir }) => {
+  if (state.paying) return;
   const list = getCurrentList();
   if (list.length === 0) return;
 
@@ -201,6 +244,9 @@ on(EVT.NAVIGATE, ({ dir }) => {
 on(EVT.PEEK, () => {});
 
 on(EVT.SELECT, ({ itemId }) => {
+  // 결제 처리 중에는 어떤 선택도 받지 않습니다 (중복 결제 방지)
+  if (state.paying) return;
+
   // start, confirm 단계는 선택 가능한 "항목 목록"이 없으므로 먼저 처리합니다.
   // (getCurrentList()가 이 두 단계에서 항상 []를 반환하기 때문에, 목록 기반
   //  로직보다 먼저 분기하지 않으면 두 번 터치가 아무 동작도 하지 않게 됩니다.)
@@ -210,7 +256,7 @@ on(EVT.SELECT, ({ itemId }) => {
   }
 
   if (state.step === "confirm") {
-    submitOrder();
+    goToStep("pay");
     return;
   }
 
@@ -236,9 +282,29 @@ on(EVT.SELECT, ({ itemId }) => {
     goToStep("confirm");
     return;
   }
+
+  if (state.step === "pay") {
+    state.paymentMethod = { id: item.id, name: item.name, withText: item.withText };
+    submitOrder();
+    return;
+  }
 });
 
 on(EVT.BACK, () => {
+  if (state.paying) return;
+  if (state.step === "pay") {
+    setOrderError("");
+    goToStep("confirm");
+    return;
+  }
+  if (state.step === "menu") {
+    // 처음 화면으로 돌아가면 다음 손님 기준으로 새로 시작하므로 담은 메뉴를 비웁니다.
+    state.cart = [];
+    state.totalPrice = 0;
+    state.currentMenu = null;
+    goToStep("start");
+    return;
+  }
   if (state.step === "option") {
     state.currentMenu = null;
     goToStep("menu");
@@ -249,6 +315,25 @@ on(EVT.BACK, () => {
     return;
   }
   // start, done 단계에서는 뒤로가기 동작 없음
+});
+
+// ------------------------------------------------------------------
+// 이전 버튼 (화면 왼쪽 위)
+// ------------------------------------------------------------------
+// 버튼을 누르면 아래로 스와이프한 것과 같은 BACK 명령을 보냅니다.
+// pointerdown/pointerup 전파를 막는 이유: touch.js는 #kiosk 전체의 클릭을
+// 지켜보다가 "두 번 클릭"을 select로 처리합니다. 막지 않으면 주문 확인
+// 화면에서 이전 버튼을 빠르게 두 번 누를 때 주문이 제출될 수 있습니다.
+
+document.querySelectorAll("[data-action='back']").forEach((btn) => {
+  btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+  btn.addEventListener("pointerup", (e) => e.stopPropagation());
+  btn.addEventListener("click", (e) => {
+    // 이 키오스크는 "두 번 클릭 = 선택"이라 버튼도 습관적으로 두 번 누르기 쉽습니다.
+    // 두 번째 클릭(e.detail > 1)은 무시해서 한 번에 두 단계씩 넘어가지 않게 합니다.
+    if (e.detail > 1) return;
+    emit(EVT.BACK, {});
+  });
 });
 
 // ------------------------------------------------------------------
@@ -263,9 +348,17 @@ async function submitOrder() {
       qty: item.qty,
     })),
     totalPrice: state.totalPrice,
+    paymentMethod: state.paymentMethod ? state.paymentMethod.id : null,
   };
 
+  state.paying = true;
+  setOrderError("");
+  render();
+
   try {
+    // 실제 결제 단말기 대신 잠시 기다리는 것으로 결제 과정을 흉내냅니다.
+    await new Promise((resolve) => setTimeout(resolve, PAY_DELAY_MS));
+
     const res = await fetch("/api/order", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -279,10 +372,17 @@ async function submitOrder() {
     }
 
     state.orderNo = data.orderNo;
+    state.paying = false;
     goToStep("done");
   } catch (err) {
     console.error("[screens] 주문 제출 실패", err);
     setOrderError("주문 처리 중 오류가 발생했습니다. 다시 시도해 주세요.");
+  } finally {
+    // 실패했을 때는 결제 화면에 남아 다른 결제 수단을 고르거나 다시 시도할 수 있게 합니다.
+    if (state.paying) {
+      state.paying = false;
+      render();
+    }
   }
 }
 
