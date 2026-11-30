@@ -18,36 +18,60 @@
   -->
 
   <main id="kiosk">
+    <!-- 진행 단계 표시 (5단계 흐름이므로 숫자 점으로 순서를 표시) -->
+    <ol id="progress" class="progress" aria-hidden="true">
+      <li data-step="start" class="progress-dot"></li>
+      <li data-step="menu" class="progress-dot"></li>
+      <li data-step="option" class="progress-dot"></li>
+      <li data-step="confirm" class="progress-dot"></li>
+      <li data-step="done" class="progress-dot"></li>
+    </ol>
+
     <section data-step="start" class="screen is-active">
-      <h1>화면을 아무 곳이나 터치하세요</h1>
-      <p>음성 안내로 메뉴를 선택하고 주문할 수 있습니다.</p>
+      <div class="screen-body screen-body--center">
+        <h1>화면을 터치하세요</h1>
+        <p class="hint">음성 안내를 따라 메뉴를 고르고 주문할 수 있습니다.</p>
+      </div>
     </section>
 
     <section data-step="menu" class="screen">
-      <h2>메뉴를 선택하세요</h2>
+      <header class="screen-head">
+        <h2>메뉴를 선택하세요</h2>
+      </header>
+      <p id="cart-badge" class="cart-badge" hidden></p>
       <ul id="menu-list" class="item-list">
         <!-- screens.js가 menu.json을 받아 동적으로 채웁니다 -->
       </ul>
+      <p class="hint">스와이프로 이동 · 두 번 터치로 선택</p>
     </section>
 
     <section data-step="option" class="screen">
-      <h2>옵션을 선택하세요</h2>
+      <header class="screen-head">
+        <h2>옵션을 선택하세요</h2>
+      </header>
       <ul id="option-list" class="item-list">
         <!-- screens.js가 동적으로 채웁니다 -->
       </ul>
+      <p class="hint">아래로 스와이프하면 메뉴로 돌아갑니다</p>
     </section>
 
     <section data-step="confirm" class="screen">
-      <h2>주문 확인</h2>
-      <ul id="cart-summary" class="item-list">
+      <header class="screen-head">
+        <h2>주문 확인</h2>
+      </header>
+      <ul id="cart-summary" class="item-list item-list--summary">
         <!-- screens.js가 장바구니 요약을 채웁니다 -->
       </ul>
-      <p id="total-price"></p>
+      <p id="total-price" class="total-price"></p>
+      <p id="order-error" class="order-error" hidden></p>
+      <p class="hint">두 번 터치로 주문 · 아래로 스와이프하면 더 담을 수 있습니다</p>
     </section>
 
     <section data-step="done" class="screen">
-      <h2>주문이 완료되었습니다</h2>
-      <p id="order-no"></p>
+      <div class="screen-body screen-body--center">
+        <h2>주문이 완료되었습니다</h2>
+        <p id="order-no" class="order-no"></p>
+      </div>
     </section>
   </main>
 

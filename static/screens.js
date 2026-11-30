@@ -1,10 +1,12 @@
 // screens.js — 담당 2: 화면·상태 관리
 //
 // 책임: 5단계 화면 전환, 주문 상태(state) 관리, cmd 이벤트를 받아
-//       상태를 바꾸고 화면을 다시 그린 뒤 음성에 낭독을 요청합니다.
+//       상태를 바꾸고 화면을 다시 그립니다.
 //
-// 하지 않는 일: speechSynthesis 직접 호출(voice.js 담당),
-//             터치 이벤트 직접 등록(touch.js 담당)
+// 음성 안내는 이 파트 범위에서 제외했습니다. (speechSynthesis 호출,
+// 안내 멘트, 무입력 재안내는 다루지 않습니다 — 4번 담당의 몫입니다.)
+//
+// 하지 않는 일: 음성 안내, 터치 이벤트 직접 등록(touch.js 담당)
 
 import { EVT, on, emit } from "./events.js";
 
@@ -21,6 +23,8 @@ const state = {
   totalPrice: 0,
   orderNo: null,
 };
+
+const STEP_ORDER = ["start", "menu", "option", "confirm", "done"];
 
 // ------------------------------------------------------------------
 // 초기화: 메뉴 데이터 불러오기
@@ -41,7 +45,7 @@ async function loadMenu() {
 }
 
 // ------------------------------------------------------------------
-// 화면 전환
+// 화면 전환 / 렌더링
 // ------------------------------------------------------------------
 
 function goToStep(step) {
@@ -54,6 +58,7 @@ function render() {
   document.querySelectorAll(".screen").forEach((el) => {
     el.classList.toggle("is-active", el.dataset.step === state.step);
   });
+  renderProgress();
 
   if (state.step === "menu") renderMenuList();
   if (state.step === "option") renderOptionList();
@@ -61,7 +66,24 @@ function render() {
   if (state.step === "done") renderDone();
 }
 
+function renderProgress() {
+  const currentIdx = STEP_ORDER.indexOf(state.step);
+  document.querySelectorAll("#progress .progress-dot").forEach((dot) => {
+    const dotIdx = STEP_ORDER.indexOf(dot.dataset.step);
+    dot.classList.toggle("is-active", dotIdx === currentIdx);
+    dot.classList.toggle("is-done", dotIdx < currentIdx);
+  });
+}
+
 function renderMenuList() {
+  const badge = document.getElementById("cart-badge");
+  if (state.cart.length > 0) {
+    badge.hidden = false;
+    badge.textContent = `담은 메뉴 ${state.cart.length}개 · ${state.totalPrice.toLocaleString()}원`;
+  } else {
+    badge.hidden = true;
+  }
+
   const ul = document.getElementById("menu-list");
   ul.innerHTML = "";
   state.menus.forEach((menu, idx) => {
@@ -70,7 +92,8 @@ function renderMenuList() {
     li.dataset.name = menu.name;
     li.dataset.price = menu.price;
     li.dataset.soldout = String(menu.soldOut);
-    li.textContent = `${menu.name} - ${menu.price.toLocaleString()}원${menu.soldOut ? " (품절)" : ""}`;
+    // 품절 표시는 CSS가 ::after 배지로 보여주므로 텍스트에 중복으로 넣지 않습니다.
+    li.textContent = `${menu.name} - ${menu.price.toLocaleString()}원`;
     li.classList.toggle("is-focused", idx === state.focusIndex);
     ul.appendChild(li);
   });
@@ -97,7 +120,7 @@ function renderOptionList() {
     li.dataset.name = opt.name;
     li.dataset.price = opt.price;
     li.dataset.soldout = String(opt.soldOut);
-    li.textContent = `${opt.name} (+${opt.price.toLocaleString()}원)${opt.soldOut ? " (품절)" : ""}`;
+    li.textContent = `${opt.name} (+${opt.price.toLocaleString()}원)`;
     li.classList.toggle("is-focused", idx + 1 === state.focusIndex);
     ul.appendChild(li);
   });
@@ -116,10 +139,18 @@ function renderConfirm() {
   });
   document.getElementById("total-price").textContent =
     `총액: ${state.totalPrice.toLocaleString()}원`;
+  setOrderError(""); // 확인 화면에 들어올 때마다 이전 에러 메시지는 지움
 }
 
 function renderDone() {
   document.getElementById("order-no").textContent = `주문번호: ${state.orderNo}`;
+}
+
+function setOrderError(text) {
+  const el = document.getElementById("order-error");
+  if (!el) return;
+  el.textContent = text;
+  el.hidden = !text;
 }
 
 // ------------------------------------------------------------------
@@ -131,25 +162,6 @@ function recalcTotal() {
     const optSum = item.options.reduce((s, o) => s + o.price, 0);
     return sum + (item.price + optSum) * item.qty;
   }, 0);
-}
-
-// ------------------------------------------------------------------
-// 안내 멘트 (간단 버전. 다듬은 멘트는 담당 4와 상의해 getPrompt()로 분리 가능)
-// ------------------------------------------------------------------
-
-function speak(text, interrupt = true) {
-  emit(EVT.SPEAK, { text, interrupt });
-}
-
-function speakStepIntro(step) {
-  const intros = {
-    start: "화면을 아무 곳이나 터치하면 시작합니다.",
-    menu: "메뉴를 선택하세요. 스와이프로 이동하고, 두 번 터치하면 선택합니다.",
-    option: "옵션을 선택하세요.",
-    confirm: "주문 내역을 확인하세요. 두 번 터치하면 주문이 완료됩니다.",
-    done: "주문이 완료되었습니다.",
-  };
-  speak(intros[step] || "");
 }
 
 // ------------------------------------------------------------------
@@ -181,43 +193,33 @@ on(EVT.NAVIGATE, ({ dir }) => {
   if (dir === "prev") state.focusIndex = (state.focusIndex - 1 + list.length) % list.length;
 
   render();
-  const item = list[state.focusIndex];
-  announceItem(item);
 });
 
-on(EVT.PEEK, ({ itemId }) => {
-  const item = findItemById(itemId) || getCurrentList()[state.focusIndex];
-  if (item) announceItem(item);
-});
-
-function announceItem(item) {
-  if (!item) return;
-  if (item.soldOut) {
-    speak(`${item.name}, 품절입니다.`);
-    return;
-  }
-  speak(item.price ? `${item.name}, ${item.price.toLocaleString()}원` : item.name);
-}
+// PEEK(한 번 터치)은 원래 "항목 낭독"용 신호였습니다. 음성 안내를 이 파트에서
+// 빼면서 할 일이 없어졌지만, touch.js가 보내는 이벤트이므로 깨지지 않도록
+// 핸들러 자리는 남겨둡니다.
+on(EVT.PEEK, () => {});
 
 on(EVT.SELECT, ({ itemId }) => {
-  const item = findItemById(itemId) || getCurrentList()[state.focusIndex];
-  if (!item) return;
-
-  if (item.soldOut) {
-    speak(`${item.name}, 품절이라 선택할 수 없습니다.`);
-    return;
-  }
-
+  // start, confirm 단계는 선택 가능한 "항목 목록"이 없으므로 먼저 처리합니다.
+  // (getCurrentList()가 이 두 단계에서 항상 []를 반환하기 때문에, 목록 기반
+  //  로직보다 먼저 분기하지 않으면 두 번 터치가 아무 동작도 하지 않게 됩니다.)
   if (state.step === "start") {
     goToStep("menu");
-    speakStepIntro("menu");
     return;
   }
+
+  if (state.step === "confirm") {
+    submitOrder();
+    return;
+  }
+
+  const item = findItemById(itemId) || getCurrentList()[state.focusIndex];
+  if (!item || item.soldOut) return;
 
   if (state.step === "menu") {
     state.currentMenu = item;
     goToStep("option");
-    speakStepIntro("option");
     return;
   }
 
@@ -231,14 +233,7 @@ on(EVT.SELECT, ({ itemId }) => {
       qty: 1,
     });
     recalcTotal();
-    speak(`${state.currentMenu.name} 담았습니다.`);
     goToStep("confirm");
-    speakStepIntro("confirm");
-    return;
-  }
-
-  if (state.step === "confirm") {
-    submitOrder();
     return;
   }
 });
@@ -247,12 +242,10 @@ on(EVT.BACK, () => {
   if (state.step === "option") {
     state.currentMenu = null;
     goToStep("menu");
-    speakStepIntro("menu");
     return;
   }
   if (state.step === "confirm") {
     goToStep("menu");
-    speakStepIntro("menu");
     return;
   }
   // start, done 단계에서는 뒤로가기 동작 없음
@@ -281,16 +274,15 @@ async function submitOrder() {
     const data = await res.json();
 
     if (data.error) {
-      speak(errorToText(data));
+      setOrderError(errorToText(data));
       return;
     }
 
     state.orderNo = data.orderNo;
     goToStep("done");
-    speakStepIntro("done");
   } catch (err) {
     console.error("[screens] 주문 제출 실패", err);
-    speak("주문 처리 중 오류가 발생했습니다. 다시 시도해 주세요.");
+    setOrderError("주문 처리 중 오류가 발생했습니다. 다시 시도해 주세요.");
   }
 }
 
@@ -299,19 +291,6 @@ function errorToText(data) {
   if (data.error === "totalMismatch") return "금액이 일치하지 않습니다. 다시 확인해 주세요.";
   return "주문 처리 중 오류가 발생했습니다.";
 }
-
-// ------------------------------------------------------------------
-// 무입력 재안내 (voice.js가 idle 이벤트로 알려줌)
-// ------------------------------------------------------------------
-
-on(EVT.IDLE, ({ seconds }) => {
-  // 대기가 길어질수록 더 자세히 재안내 (voice.js와 협의해 다듬을 부분)
-  if (seconds >= 15) {
-    speakStepIntro(state.step);
-  } else if (seconds >= 8) {
-    speak("화면 안내가 필요하면 조금 더 기다려 주세요.", false);
-  }
-});
 
 // ------------------------------------------------------------------
 // 시작
