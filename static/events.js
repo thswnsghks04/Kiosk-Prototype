@@ -3,17 +3,22 @@
 // 이름을 바꾸려면 docs/spec.md를 먼저 수정하세요.
 
 export const EVT = {
-  // touch.js -> screens.js
-  NAVIGATE: "cmd:navigate", // { dir: "next" | "prev" }
-  PEEK: "cmd:peek",         // { itemId }
-  SELECT: "cmd:select",     // { itemId }
-  BACK: "cmd:back",         // (payload 없음)
+  // touch.js -> screens.js / voice.js
+  NAVIGATE: "cmd:navigate",       // { dir: "next" | "prev" }
+  PEEK: "cmd:peek",               // { itemId }
+  SELECT: "cmd:select",           // { itemId }
+  BACK: "cmd:back",               // (payload 없음)
+  TOGGLE_MODE: "cmd:toggle-mode", // (payload 없음) NORMAL <-> READER 모드 전환
+  STOP_SPEECH: "cmd:stop-speech", // (payload 없음) 현재 음성 안내 즉시 중지
 
-  // screens.js -> voice.js
-  SPEAK: "speak",           // { text, interrupt }
+  // voice.js -> touch.js / UI
+  MODE_CHANGED: "mode:changed",   // { mode: "READER" | "NORMAL" }
 
-  // voice.js -> screens.js
-  IDLE: "idle",             // { seconds }
+  // screens.js / voice.js -> voice.js
+  SPEAK: "speak",                 // { text, interrupt }
+
+  // voice.js -> screens.js / voice.js
+  IDLE: "idle",                   // { seconds }
 };
 
 // --------------------------------------------------------------

@@ -1,78 +1,173 @@
-// touch.js — 담당 3: 터치 입력 (초안)
+// touch.js — 담당 3: 터치·제스처 입력
 //
-// 책임: 스와이프/터치를 cmd 이벤트로 변환.
-// 하지 않는 일: 상태 변경, 화면 그리기, speechSynthesis 호출.
-//
-// 이 파일은 담당 2가 전체 흐름을 테스트할 수 있도록 만든 "동작하는 초안"입니다.
-// 담당 3이 아래 TODO를 중심으로 다듬어 주세요.
-//
-// [2번 담당 메모] 프로토타입을 PC 웹(터치스크린 없는 모니터)에서도 실행해야 해서,
-// touchstart/touchend 대신 Pointer Events(pointerdown/pointerup)로 바꿨습니다.
-// Pointer Events는 마우스·터치·펜 입력을 같은 이벤트로 통일해서 받기 때문에,
-// 아래 로직은 그대로 두고 이벤트 이름만 바꿔도 PC에서는 마우스 클릭이,
-// 터치스크린에서는 손가락 터치가 똑같이 동작합니다. 판정 로직(두 번 클릭/탭,
-// 스와이프 임계값 등)은 전혀 건드리지 않았으니, 다듬으실 때 이 부분은
-// 신경 쓰지 않으셔도 됩니다.
-//
-// 규칙(초안):
-//   - 같은 항목을 빠르게 두 번 클릭/터치 -> select
-//   - 항목을 한 번 클릭/터치 -> peek (일정 시간 뒤, 두 번째 입력이 없으면)
-//   - 가로 드래그/스와이프 -> navigate (왼쪽: next, 오른쪽: prev)
-//   - 아래쪽 드래그/스와이프 -> back
-//   - 시작 화면에서는 아무 곳이나 클릭/터치 -> select
+// 책임: 멀티터치/포인터 제스처, TalkBack 접근성 클릭, 테스트 키 입력을 EVT 명령으로 변환.
+// 하지 않는 일: 주문 상태 변경, 화면 그리기, speechSynthesis 직접 호출.
 
-import { EVT, emit } from "./events.js";
+import { EVT, emit, on } from "./events.js";
+import { GestureEngine } from "./gesture-engine.js";
 
-const DOUBLE_TAP_MS = 300; // TODO: 담당 3 - 실기기에서 적절한 값으로 조정
-const SWIPE_THRESHOLD_PX = 50;
+let currentMode = "READER"; // voice.js의 MODE_CHANGED 이벤트로 동기화
+let lastPointerUpTime = 0;
 
-let lastTap = { itemId: null, time: 0 };
-let pointerStart = null;
+on(EVT.MODE_CHANGED, ({ mode }) => {
+  if (mode === "READER" || mode === "NORMAL") {
+    currentMode = mode;
+    engine.resetStates(true);
+  }
+});
 
 const kiosk = document.getElementById("kiosk");
 
-kiosk.addEventListener("pointerdown", (e) => {
-  pointerStart = { x: e.clientX, y: e.clientY, time: Date.now() };
-}, { passive: true });
+function getActiveStep() {
+  const active = document.querySelector(".screen.is-active");
+  return active ? active.dataset.step : "start";
+}
 
-kiosk.addEventListener("pointerup", (e) => {
-  if (!pointerStart) return;
-  const dx = e.clientX - pointerStart.x;
-  const dy = e.clientY - pointerStart.y;
+function resolveItemId(target, isReader) {
+  const itemEl = target && target.closest ? target.closest("[data-id]") : null;
+  if (itemEl) return itemEl.dataset.id;
 
-  // 스와이프/드래그 판정 (이동 거리가 충분히 크면 탭/클릭이 아니라 스와이프로 처리)
-  if (Math.abs(dx) > SWIPE_THRESHOLD_PX || Math.abs(dy) > SWIPE_THRESHOLD_PX) {
-    if (Math.abs(dx) > Math.abs(dy)) {
-      emit(EVT.NAVIGATE, { dir: dx < 0 ? "next" : "prev" });
-    } else if (dy > 0) {
-      emit(EVT.BACK, {});
+  const step = getActiveStep();
+  if (step === "start" || step === "confirm") {
+    return "__screen__";
+  }
+  return isReader ? "__focused__" : null;
+}
+
+function isControlButton(target) {
+  return Boolean(
+    target &&
+      target.closest &&
+      (target.closest("[data-action='toggle-mode']") || target.closest("[data-action='back']"))
+  );
+}
+
+const engine = new GestureEngine({
+  isReaderMode: () => currentMode === "READER",
+  onToggleMode: () => emit(EVT.TOGGLE_MODE, {}),
+  onNavigate: (dir) => emit(EVT.NAVIGATE, { dir }),
+  onPeek: (itemId) => emit(EVT.PEEK, { itemId }),
+  onSelect: (itemId) => emit(EVT.SELECT, { itemId }),
+  onBack: () => emit(EVT.BACK, {}),
+  onStopSpeech: () => emit(EVT.STOP_SPEECH, {}),
+});
+
+// 모바일 브라우저(크롬/삼성인터넷/사파리)가 스와이프 중 스크롤이나
+// 당겨서 새로고침으로 pointercancel을 발생시키는 것을 방지한다.
+kiosk.addEventListener(
+  "touchmove",
+  (e) => {
+    if (currentMode === "READER" || e.touches.length >= 2) {
+      e.preventDefault();
     }
-    pointerStart = null;
+  },
+  { passive: false }
+);
+
+kiosk.addEventListener(
+  "pointerdown",
+  (e) => {
+    if (isControlButton(e.target)) return;
+    const itemId = resolveItemId(e.target, currentMode === "READER");
+    engine.handlePointerDown(e.pointerId, e.clientX, e.clientY, itemId);
+  },
+  { passive: true }
+);
+
+kiosk.addEventListener(
+  "pointermove",
+  (e) => {
+    engine.handlePointerMove(e.pointerId, e.clientX, e.clientY);
+  },
+  { passive: true }
+);
+
+kiosk.addEventListener(
+  "pointerup",
+  (e) => {
+    lastPointerUpTime = Date.now();
+    if (isControlButton(e.target)) return;
+    const itemId = resolveItemId(e.target, currentMode === "READER");
+    engine.handlePointerUp(e.pointerId, e.clientX, e.clientY, itemId);
+  },
+  { passive: true }
+);
+
+kiosk.addEventListener(
+  "pointercancel",
+  (e) => {
+    engine.handlePointerCancel(e.pointerId);
+  },
+  { passive: true }
+);
+
+// 안드로이드 TalkBack 활성화 상태에서 사용자가 항목을 두 번 탭하면
+// pointerup 없이 접근성 합성 click(e.detail === 0 등)만 들어올 수 있으므로 보조 처리한다.
+kiosk.addEventListener("click", (e) => {
+  if (isControlButton(e.target)) return;
+
+  const isAssistiveClick =
+    e.detail === 0 || Date.now() - lastPointerUpTime > 150;
+  if (!isAssistiveClick) return;
+
+  const itemEl = e.target && e.target.closest ? e.target.closest("[data-id]") : null;
+  if (itemEl) {
+    emit(EVT.SELECT, { itemId: itemEl.dataset.id });
     return;
   }
 
-  // 탭/클릭 판정
-  const target = e.target.closest("[data-id]");
-  const itemId = target ? target.dataset.id : "__start__";
+  const step = getActiveStep();
+  if (step === "start" || step === "confirm") {
+    emit(EVT.SELECT, { itemId: "__screen__" });
+  }
+});
 
-  const isDoubleTap =
-    lastTap.itemId === itemId && Date.now() - lastTap.time < DOUBLE_TAP_MS;
+// PC / 노트북 테스트용 키보드 단축키
+window.addEventListener("keydown", (e) => {
+  if (e.repeat) return;
 
-  if (isDoubleTap) {
-    emit(EVT.SELECT, { itemId });
-    lastTap = { itemId: null, time: 0 };
-  } else {
-    // TODO: 담당 3 - 여기서 바로 peek를 emit하면 두 번째 탭과 낭독이 겹칠 수 있습니다.
-    //       setTimeout으로 DOUBLE_TAP_MS만큼 기다렸다가, 그 사이 두 번째 탭이
-    //       없었을 때만 peek를 보내는 방식으로 다듬어 주세요 (screens.js의
-    //       announceItem이 중복 호출되지 않도록).
-    emit(EVT.PEEK, { itemId });
-    lastTap = { itemId, time: Date.now() };
+  const key = e.key;
+  if (key === "t" || key === "T") {
+    emit(EVT.TOGGLE_MODE, {});
+    return;
   }
 
-  pointerStart = null;
-}, { passive: true });
+  if (key === "s" || key === "S") {
+    emit(EVT.STOP_SPEECH, {});
+    return;
+  }
 
-// 테스트용: 콘솔에서 바로 명령을 쏴볼 수 있습니다.
-// 예: window.__touchDebug.emit(EVT.SELECT, { itemId: "m1" })
-window.__touchDebug = { emit, EVT };
+  if (key === "ArrowRight") {
+    e.preventDefault();
+    emit(EVT.NAVIGATE, { dir: "next" });
+    return;
+  }
+
+  if (key === "ArrowLeft") {
+    e.preventDefault();
+    emit(EVT.NAVIGATE, { dir: "prev" });
+    return;
+  }
+
+  if (key === " " || key === "Spacebar") {
+    e.preventDefault();
+    if (currentMode === "READER") {
+      emit(EVT.PEEK, { itemId: "__focused__" });
+    }
+    return;
+  }
+
+  if (key === "Enter") {
+    e.preventDefault();
+    emit(EVT.SELECT, { itemId: null });
+    return;
+  }
+
+  if (key === "Backspace" || key === "Escape") {
+    e.preventDefault();
+    emit(EVT.BACK, {});
+  }
+});
+
+// 테스트용: 콘솔에서 바로 명령 및 엔진 상태를 확인할 수 있습니다.
+window.__touchDebug = { emit, EVT, engine, getMode: () => currentMode };
