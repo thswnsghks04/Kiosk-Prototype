@@ -31,27 +31,30 @@ touch.js --cmd:*--> screens.js --speak--> voice.js --idle--> screens.js
 이벤트 이름 상수는 `static/events.js` 한 곳에 모아 두고, 모든 모듈이 반드시
 `EVT.XXX` 상수로만 사용합니다. 문자열을 직접 타이핑하지 않습니다.
 
-### 3-1. touch.js → screens.js
+### 3-1. touch.js → screens.js / voice.js
 
 | 이벤트 | 필드 | 타입 | 의미 |
 |---|---|---|---|
-| `cmd:navigate` | `dir` | `"next"` \| `"prev"` | 스와이프로 항목 이동 |
-| `cmd:peek` | `itemId` | string | 한 번 터치 (낭독만, 선택 아님) |
-| `cmd:select` | `itemId` | string | 두 번 터치 (선택 확정) |
-| `cmd:back` | (없음) | - | 이전 단계로 복귀 |
+| `cmd:navigate` | `dir` | `"next"` \| `"prev"` | 스와이프로 항목 이동 (오른쪽: `next`, 왼쪽: `prev`) |
+| `cmd:peek` | `itemId` | string \| null | 한 번 터치 (낭독만, 선택 아님 — `DOUBLE_TAP_MS` 대기 후 발행) |
+| `cmd:select` | `itemId` | string \| null | 선택 확정 (`READER`: 두 번 터치 시 현재 포커스 선택 / `NORMAL`: 한 번 터치) |
+| `cmd:back` | (없음) | - | 이전 단계로 복귀 (아래로 스와이프) |
+| `cmd:toggle-mode` | (없음) | - | `NORMAL` ↔ `READER` 모드 전환 (두 손가락 더블 탭 + 0.65초 홀드) |
+| `cmd:stop-speech` | (없음) | - | 현재 재생 중인 음성 안내 즉시 중지 (두 손가락 한 번 탭) |
 
-### 3-2. screens.js → voice.js
+### 3-2. screens.js / voice.js → voice.js
 
 | 이벤트 | 필드 | 타입 | 의미 |
 |---|---|---|---|
 | `speak` | `text` | string | 읽을 문장 |
 | `speak` | `interrupt` | boolean | true면 현재 낭독을 끊고 바로 읽기 |
 
-### 3-3. voice.js → screens.js
+### 3-3. voice.js → screens.js / touch.js
 
 | 이벤트 | 필드 | 타입 | 의미 |
 |---|---|---|---|
-| `idle` | `seconds` | number | 무입력 경과 시간(초) — 재안내 트리거용 |
+| `idle` | `seconds` | number | 무입력 경과 시간(초) — 8초/16초 단계적 재안내 트리거 |
+| `mode:changed` | `mode` | `"READER"` \| `"NORMAL"` | 현재 접근성 모드 변경 알림 (기본 시작 모드: `"NORMAL"`) |
 
 ## 4. 상태(state) 구조 — screens.js가 소유
 

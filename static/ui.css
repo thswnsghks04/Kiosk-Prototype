@@ -42,7 +42,20 @@ body {
   background: var(--bg);
   color: var(--text);
   touch-action: none; /* 브라우저 기본 확대/스크롤 제스처와 충돌 방지 */
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+#kiosk,
+#kiosk * {
+  touch-action: none;
+}
+
+body[data-kiosk-mode="NORMAL"] .item-list,
+body[data-kiosk-mode="NORMAL"] .item-list * {
+  touch-action: pan-y;
 }
 
 #kiosk {
@@ -270,4 +283,40 @@ h2 {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* 접근성 모드 표시 배지 (우상단 고정) */
+.mode-badge {
+  position: absolute;
+  top: 12px;
+  right: var(--gutter);
+  z-index: 20;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.mode-badge.is-reader {
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* 스크린리더 전용 숨김 요소 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

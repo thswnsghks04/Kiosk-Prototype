@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>GestureEngine Unit Test Runner</title>
+  <style>
+    body { font-family: sans-serif; background: #121417; color: #f4f1ea; padding: 24px; }
+    .pass { color: #5bd68a; }
+    .fail { color: #ff6b6b; }
+    pre { background: #1b1e23; padding: 16px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <h1>GestureEngine 브라우저 단위 테스트</h1>
+  <p id="summary">실행 중...</p>
+  <pre id="output"></pre>
+
+  <script type="module">
+    import { GestureEngine } from "./gesture-engine.js";
+
+    class FakeClock {
+      constructor(start = 1000) {
+        this.now = start;
+        this.nextId = 1;
+        this.timers = new Map();
+      }
+      nowFn = () => this.now;
+      setTimer = (cb, ms) => {
+        const id = this.nextId++;
+        this.timers.set(id, { fireAt: this.now + ms, cb });
+        return id;
+      };
+      clearTimer = (id) => {
+        this.timers.delete(id);
+      };
+      advance(ms) {
+        const target = this.now + ms;
+        while (true) {
+          let nextEntry = null;
+          for (const [id, t] of this.timers.entries()) {
+            if (t.fireAt <= target + 1e-6) {
+              if (!nextEntry || t.fireAt < nextEntry.fireAt) {
+                nextEntry = { id, ...t };
+              }
+            }
+          }
+          if (!nextEntry) break;
+          this.timers.delete(nextEntry.id);
+          this.now = nextEntry.fireAt;
+          nextEntry.cb();
+        }
+        this.now = target;
+      }
+    }
+
+    function assertEqual(actual, expected, msg = "") {
+      const a = JSON.stringify(actual);
+      const b = JSON.stringify(expected);
+      if (a !== b) throw new Error(`${msg} expected ${b}, got ${a}`);
+    }
+
+    function setup(initialMode = "READER") {
+      const clock = new FakeClock();
+      let mode = initialMode;
+      const log = [];
+      const engine = new GestureEngine({
+        isReaderMode: () => mode === "READER",
+        onToggleMode: () => {
+          mode = mode === "READER" ? "NORMAL" : "READER";
+          log.push(["toggle", mode]);
+        },
+        onNavigate: (dir) => log.push(["navigate", dir]),
+        onPeek: (itemId) => log.push(["peek", itemId]),
+        onSelect: (itemId) => log.push(["select", itemId]),
+        onBack: () => log.push(["back"]),
+        onStopSpeech: () => log.push(["stopSpeech"]),
+        nowFn: clock.nowFn,
+        setTimer: clock.setTimer,
+        clearTimer: clock.clearTimer,
+      });
+      return { clock, engine, log, getMode: () => mode };
+    }
+
+    function performTwoFingerToggle(clock, engine, baseId = 1) {
+      engine.handlePointerDown(baseId, 100, 100, "m1");
+      clock.advance(30);
+      const d2 = engine.handlePointerDown(baseId + 1, 200, 100, "m2");
+      clock.advance(100);
+      const u1 = engine.handlePointerUp(baseId, 100, 100, "m1");
+      clock.advance(20);
+      const u2 = engine.handlePointerUp(baseId + 1, 200, 100, "m2");
+      clock.advance(150);
+      engine.handlePointerDown(baseId + 2, 100, 100, "m1");
+      clock.advance(30);
+      const hd2 = engine.handlePointerDown(baseId + 3, 200, 100, "m2");
+      clock.advance(700);
+      const after1 = engine.handlePointerUp(baseId + 2, 100, 100, "m1");
+      const after2 = engine.handlePointerUp(baseId + 3, 200, 100, "m2");
+      return [d2, u1, u2, hd2, after1, after2];
+    }
+
+    const cases = [
+      [
+        "1. 두 손가락 더블 탭 + 0.65초 홀드 양방향 토글 (READER <-> NORMAL)",
+        () => {
+          const { clock, engine, log, getMode } = setup("READER");
+          assertEqual(performTwoFingerToggle(clock, engine, 1).every(Boolean), true);
+          assertEqual(getMode(), "NORMAL");
+          assertEqual(log.filter((e) => e[0] === "select"), []);
+
+          assertEqual(performTwoFingerToggle(clock, engine, 10).every(Boolean), true);
+          assertEqual(getMode(), "READER");
+          assertEqual(log.filter((e) => e[0] === "toggle"), [
+            ["toggle", "NORMAL"],
+            ["toggle", "READER"],
+          ]);
+          assertEqual(log.filter((e) => e[0] === "select"), []);
+        },
+      ],
+      [
+        "2. SECOND_HOLD 중 한 손가락 조기 이탈 시 즉시 취소 및 잔여 터치 차단",
+        () => {
+          const { clock, engine, log, getMode } = setup("READER");
+          engine.handlePointerDown(1, 100, 100);
+          clock.advance(20);
+          engine.handlePointerDown(2, 200, 100);
+          clock.advance(80);
+          engine.handlePointerUp(1, 100, 100);
+          engine.handlePointerUp(2, 200, 100);
+          assertEqual(engine.toggleState, "WAIT_SECOND");
+
+          clock.advance(150);
+          engine.handlePointerDown(3, 100, 100);
+          clock.advance(20);
+          engine.handlePointerDown(4, 200, 100);
+          assertEqual(engine.toggleState, "SECOND_HOLD");
+
+          clock.advance(300);
+          engine.handlePointerUp(3, 100, 100);
+          assertEqual(engine.toggleState, "IDLE");
+          assertEqual(engine.holdTimer, null);
+
+          clock.advance(600);
+          assertEqual(getMode(), "READER");
+          engine.handlePointerUp(4, 200, 100);
+          clock.advance(500);
+          assertEqual(log.filter((e) => e[0] !== "stopSpeech"), []);
+        },
+      ],
+      [
+        "3. 홀드 중 32px 초과 이동 및 3손가락 터치 시 취소",
+        () => {
+          const { clock, engine, getMode } = setup("READER");
+          engine.handlePointerDown(1, 100, 100);
+          engine.handlePointerDown(2, 200, 100);
+          clock.advance(50);
+          engine.handlePointerUp(1, 100, 100);
+          engine.handlePointerUp(2, 200, 100);
+          clock.advance(100);
+          engine.handlePointerDown(3, 100, 100);
+          engine.handlePointerDown(4, 200, 100);
+          clock.advance(200);
+          engine.handlePointerMove(3, 145, 100);
+          assertEqual(engine.toggleState, "IDLE");
+          clock.advance(700);
+          assertEqual(getMode(), "READER");
+          engine.handlePointerUp(3, 145, 100);
+          engine.handlePointerUp(4, 200, 100);
+
+          engine.handlePointerDown(5, 100, 100);
+          engine.handlePointerDown(6, 200, 100);
+          assertEqual(engine.toggleState, "FIRST_DOWN");
+          engine.handlePointerDown(7, 300, 100);
+          assertEqual(engine.toggleState, "IDLE");
+        },
+      ],
+      [
+        "4. READER 모드 스와이프 (오른쪽 next / 왼쪽 prev / 아래 back)",
+        () => {
+          const { clock, engine, log } = setup("READER");
+          engine.handlePointerDown(1, 100, 100);
+          clock.advance(80);
+          engine.handlePointerUp(1, 200, 105);
+          engine.handlePointerDown(2, 200, 100);
+          clock.advance(80);
+          engine.handlePointerUp(2, 100, 100);
+          engine.handlePointerDown(3, 150, 100);
+          clock.advance(80);
+          engine.handlePointerUp(3, 155, 220);
+          assertEqual(log, [["navigate", "next"], ["navigate", "prev"], ["back"]]);
+        },
+      ],
+      [
+        "5. READER 모드 싱글 탭(peek 지연) vs 더블 탭(select) 비충돌",
+        () => {
+          const { clock, engine, log } = setup("READER");
+          engine.handlePointerDown(1, 150, 150, "m1");
+          clock.advance(50);
+          engine.handlePointerUp(1, 150, 150, "m1");
+          assertEqual(log, []);
+          clock.advance(450);
+          assertEqual(log, [["peek", "m1"]]);
+
+          log.length = 0;
+          engine.handlePointerDown(2, 150, 150, "m2");
+          clock.advance(40);
+          engine.handlePointerUp(2, 150, 150, "m2");
+          clock.advance(150);
+          engine.handlePointerDown(3, 152, 150, "m2");
+          clock.advance(40);
+          engine.handlePointerUp(3, 152, 150, "m2");
+          clock.advance(450);
+          assertEqual(log, [["select", null]]);
+        },
+      ],
+      [
+        "6. NORMAL 모드 항목 원클릭 즉시 선택 & 빈 영역 무시",
+        () => {
+          const { clock, engine, log } = setup("NORMAL");
+          engine.handlePointerDown(1, 150, 150, "m4");
+          clock.advance(50);
+          engine.handlePointerUp(1, 150, 150, "m4");
+          assertEqual(log, [["select", "m4"]]);
+          engine.handlePointerDown(2, 10, 10, null);
+          clock.advance(50);
+          engine.handlePointerUp(2, 10, 10, null);
+          assertEqual(log.length, 1);
+        },
+      ],
+    ];
+
+    let passed = 0;
+    const lines = [];
+    for (const [name, fn] of cases) {
+      try {
+        fn();
+        passed += 1;
+        lines.push(`PASS: ${name}`);
+      } catch (err) {
+        lines.push(`FAIL: ${name} -> ${err.message}`);
+      }
+    }
+
+    const summaryEl = document.getElementById("summary");
+    summaryEl.textContent = `${passed}/${cases.length} PASSED`;
+    summaryEl.className = passed === cases.length ? "pass" : "fail";
+    document.getElementById("output").textContent = lines.join("\n");
+  </script>
+</body>
+</html>
