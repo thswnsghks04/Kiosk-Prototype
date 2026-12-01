@@ -54,7 +54,7 @@ touch.js --cmd:*--> screens.js --speak--> voice.js --idle--> screens.js
 | 이벤트 | 필드 | 타입 | 의미 |
 |---|---|---|---|
 | `idle` | `seconds` | number | 무입력 경과 시간(초) — 8초/16초 단계적 재안내 트리거 |
-| `mode:changed` | `mode` | `"READER"` \| `"NORMAL"` | 현재 접근성 모드 변경 알림 |
+| `mode:changed` | `mode` | `"READER"` \| `"NORMAL"` | 현재 접근성 모드 변경 알림 (기본 시작 모드: `"NORMAL"`) |
 
 ## 4. 상태(state) 구조 — screens.js가 소유
 

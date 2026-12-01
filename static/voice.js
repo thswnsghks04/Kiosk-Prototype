@@ -11,7 +11,7 @@ import { EVT, on, emit } from "./events.js";
 
 const synth = typeof window !== "undefined" ? window.speechSynthesis : null;
 
-let currentMode = "READER"; // 기본 시작: 스크린리더 모드 (두 손가락 더블 탭+홀드 또는 T 키로 전환)
+let currentMode = "NORMAL"; // 기본 시작: 일반 모드 (두 손가락 더블 탭+홀드 또는 T 키로 스크린리더 모드 전환)
 let idleSeconds = 0;
 let preferredKoVoice = null;
 let speechUnlocked = false;

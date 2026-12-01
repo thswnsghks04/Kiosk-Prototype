@@ -6,7 +6,7 @@
 import { EVT, emit, on } from "./events.js";
 import { GestureEngine } from "./gesture-engine.js";
 
-let currentMode = "READER"; // voice.js의 MODE_CHANGED 이벤트로 동기화
+let currentMode = "NORMAL"; // 기본 시작: 일반 모드 (voice.js의 MODE_CHANGED 이벤트로 동기화)
 let lastPointerUpTime = 0;
 
 on(EVT.MODE_CHANGED, ({ mode }) => {
