@@ -227,7 +227,7 @@ function buildStepAnnouncement(step) {
   if (step === "done") {
     const orderNo = (document.getElementById("order-no")?.textContent || "").trim();
     const paidWith = (document.getElementById("paid-with")?.textContent || "").trim();
-    return `주문이 완료되었습니다. ${orderNo}. ${paidWith}`;
+    return `주문이 완료되었습니다. ${orderNo}. ${paidWith} 잠시 후 초기 화면으로 돌아갑니다.`;
   }
 
   return "";
@@ -278,19 +278,30 @@ function syncDomAccessibility(step) {
   const screen = getActiveScreen();
   if (!screen) return;
 
-  // 시작·주문확인 화면도 안드로이드 TalkBack 초점이 걸리도록 tabindex/role 부여
+  // 시작·주문확인·완료 화면도 안드로이드 TalkBack 초점이 걸리도록 tabindex/role 부여
   if (step === "start") {
     const body = screen.querySelector(".screen-body");
     if (body) {
       body.setAttribute("tabindex", "0");
       body.setAttribute("role", "button");
-      body.setAttribute("aria-label", "화면을 두 번 탭하여 주문을 시작하세요");
+      body.setAttribute(
+        "aria-label",
+        currentMode === "READER"
+          ? "화면을 두 번 탭하여 주문을 시작하세요"
+          : "화면을 눌러 주문을 시작하세요"
+      );
     }
   } else if (step === "confirm") {
     const total = screen.querySelector("#total-price");
     if (total) {
       total.setAttribute("tabindex", "0");
       total.setAttribute("role", "button");
+    }
+  } else if (step === "done") {
+    const body = screen.querySelector(".screen-body");
+    if (body) {
+      body.setAttribute("tabindex", "0");
+      body.setAttribute("aria-label", buildStepAnnouncement("done"));
     }
   }
 
@@ -409,9 +420,9 @@ on(EVT.TOGGLE_MODE, () => {
 
   if (currentMode === "READER") {
     const focusMsg = buildCurrentFocusAnnouncement();
-    speakText(`스크린리더 모드를 켭니다. ${focusMsg}`, true);
+    speakText(`스크린리더를 켭니다. ${focusMsg}`, true);
   } else {
-    speakText("일반 모드로 전환합니다.", true);
+    speakText("스크린리더를 끕니다.", true);
   }
 });
 
