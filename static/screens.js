@@ -66,6 +66,45 @@ function goToStep(step) {
   render();
 }
 
+// 다음 손님을 위해 주문 관련 상태를 모두 비웁니다. (메뉴 목록은 그대로 둠)
+function resetOrder() {
+  state.cart = [];
+  state.totalPrice = 0;
+  state.currentMenu = null;
+  state.orderNo = null;
+  state.paymentMethod = null;
+  state.paying = false;
+}
+
+// ------------------------------------------------------------------
+// 주문 완료 후 자동으로 처음 화면으로 돌아가기
+// ------------------------------------------------------------------
+
+const DONE_RESET_MS = 5000;        // 완료 화면을 보여주는 시간
+const DONE_SPEECH_WAIT_MAX_MS = 10000; // 음성 안내가 길면 끝날 때까지 추가로 기다리는 최대 시간
+let doneResetTimer = null;
+
+function scheduleDoneReset() {
+  clearTimeout(doneResetTimer);
+  const startedAt = Date.now();
+
+  const tryReset = () => {
+    if (state.step !== "done") return;
+    // 음성 안내 모드에서 완료 안내를 읽는 중이면 중간에 끊지 않도록 끝날 때까지 기다립니다.
+    // (읽기 상태만 확인하고, 음성 재생 자체는 voice.js가 담당합니다)
+    const speaking = window.speechSynthesis && window.speechSynthesis.speaking;
+    const waitedTooLong = Date.now() - startedAt > DONE_RESET_MS + DONE_SPEECH_WAIT_MAX_MS;
+    if (speaking && !waitedTooLong) {
+      doneResetTimer = setTimeout(tryReset, 300);
+      return;
+    }
+    resetOrder();
+    goToStep("start");
+  };
+
+  doneResetTimer = setTimeout(tryReset, DONE_RESET_MS);
+}
+
 function render() {
   document.querySelectorAll(".screen").forEach((el) => {
     el.classList.toggle("is-active", el.dataset.step === state.step);
@@ -91,8 +130,9 @@ function renderProgress() {
 function renderMenuList() {
   const badge = document.getElementById("cart-badge");
   if (state.cart.length > 0) {
+    const totalQty = state.cart.reduce((sum, line) => sum + line.qty, 0);
     badge.hidden = false;
-    badge.textContent = `담은 메뉴 ${state.cart.length}개 · ${state.totalPrice.toLocaleString()}원`;
+    badge.textContent = `담은 메뉴 ${totalQty}개 · ${state.totalPrice.toLocaleString()}원`;
   } else {
     badge.hidden = true;
   }
@@ -147,7 +187,8 @@ function renderConfirm() {
     const optText = item.options.length
       ? ` (${item.options.map((o) => o.name).join(", ")})`
       : "";
-    li.textContent = `${item.name}${optText} x${item.qty}`;
+    // "x1"은 음성으로 "엑스 일"처럼 읽히므로 "1개"로 표기합니다.
+    li.textContent = `${item.name}${optText} ${item.qty}개`;
     ul.appendChild(li);
   });
   document.getElementById("total-price").textContent =
@@ -185,6 +226,7 @@ function renderDone() {
   document.getElementById("paid-with").textContent = state.paymentMethod
     ? `${state.paymentMethod.withText} ${state.totalPrice.toLocaleString()}원 결제했습니다.`
     : "";
+  scheduleDoneReset();
 }
 
 function setOrderError(text) {
@@ -271,13 +313,26 @@ on(EVT.SELECT, ({ itemId }) => {
 
   if (state.step === "option") {
     const chosenOption = item.id === "none" ? [] : [item];
-    state.cart.push({
-      menuId: state.currentMenu.id,
-      name: state.currentMenu.name,
-      price: state.currentMenu.price,
-      options: chosenOption,
-      qty: 1,
-    });
+
+    // 같은 메뉴 + 같은 옵션을 또 담으면 새 줄을 만들지 않고 수량만 늘립니다.
+    const optionKey = chosenOption.map((o) => o.id).sort().join(",");
+    const sameLine = state.cart.find(
+      (line) =>
+        line.menuId === state.currentMenu.id &&
+        line.options.map((o) => o.id).sort().join(",") === optionKey
+    );
+
+    if (sameLine) {
+      sameLine.qty += 1;
+    } else {
+      state.cart.push({
+        menuId: state.currentMenu.id,
+        name: state.currentMenu.name,
+        price: state.currentMenu.price,
+        options: chosenOption,
+        qty: 1,
+      });
+    }
     recalcTotal();
     goToStep("confirm");
     return;
@@ -299,9 +354,7 @@ on(EVT.BACK, () => {
   }
   if (state.step === "menu") {
     // 처음 화면으로 돌아가면 다음 손님 기준으로 새로 시작하므로 담은 메뉴를 비웁니다.
-    state.cart = [];
-    state.totalPrice = 0;
-    state.currentMenu = null;
+    resetOrder();
     goToStep("start");
     return;
   }

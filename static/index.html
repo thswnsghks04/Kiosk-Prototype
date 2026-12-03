@@ -13,6 +13,8 @@
 
     AI에게 UI를 생성시킬 때, 이 section 구조와 data-step 값은 그대로 유지하고
     내부 레이아웃/스타일만 바꿔 달라고 요청하세요.
+    안내 문구는 모드별로 <span class="for-normal">(일반 모드)와 <span class="for-reader">(음성 안내 모드)
+    두 가지를 넣어 두고, ui.css가 body[data-kiosk-mode] 값(voice.js가 설정)에 따라 하나만 보여줍니다.
     각 항목 요소에는 반드시 data-id, data-name, data-price, data-soldout 속성을
     넣어 달라고 요청하세요 (터치/음성 모듈이 이 값을 읽습니다).
   -->
@@ -30,8 +32,8 @@
 
     <section data-step="start" class="screen is-active">
       <div class="screen-body screen-body--center">
-        <h1>화면을 클릭하거나 터치하세요</h1>
-        <p class="hint">메뉴를 고르고 주문할 수 있습니다.</p>
+        <h1><span class="for-normal">화면을 누르세요</span><span class="for-reader">화면을 두 번 터치하세요</span></h1>
+        <p class="hint"><span class="for-normal">메뉴를 고르고 주문할 수 있습니다 · 음성 안내가 필요하면 오른쪽 위 '일반 모드'를 누르세요</span><span class="for-reader">음성 안내 모드입니다 · 두 손가락으로 한 번 탭하면 안내를 멈춥니다</span></p>
       </div>
     </section>
 
@@ -44,7 +46,7 @@
       <ul id="menu-list" class="item-list">
         <!-- screens.js가 menu.json을 받아 동적으로 채웁니다 -->
       </ul>
-      <p class="hint">드래그/스와이프로 이동 · 더블클릭(두 번 터치)으로 선택</p>
+      <p class="hint"><span class="for-normal">원하는 메뉴를 누르세요 · '이전'을 누르면 처음 화면으로 돌아갑니다</span><span class="for-reader">좌우로 밀어 이동 · 두 번 터치해 선택 · 아래로 밀면 처음 화면으로</span></p>
     </section>
 
     <section data-step="option" class="screen">
@@ -55,7 +57,7 @@
       <ul id="option-list" class="item-list">
         <!-- screens.js가 동적으로 채웁니다 -->
       </ul>
-      <p class="hint">아래로 드래그/스와이프하면 메뉴로 돌아갑니다</p>
+      <p class="hint"><span class="for-normal">원하는 옵션을 누르세요 · '이전'을 누르면 메뉴로 돌아갑니다</span><span class="for-reader">좌우로 밀어 이동 · 두 번 터치해 선택 · 아래로 밀면 메뉴로</span></p>
     </section>
 
     <section data-step="confirm" class="screen">
@@ -67,7 +69,7 @@
         <!-- screens.js가 장바구니 요약을 채웁니다 -->
       </ul>
       <p id="total-price" class="total-price"></p>
-      <p class="hint">더블클릭(두 번 터치)하면 결제로 넘어갑니다 · 아래로 드래그/스와이프하면 더 담을 수 있습니다</p>
+      <p class="hint"><span class="for-normal">화면을 누르면 결제로 넘어갑니다 · '이전'을 누르면 메뉴를 더 담을 수 있습니다</span><span class="for-reader">두 번 터치하면 결제로 넘어갑니다 · 아래로 밀면 메뉴를 더 담을 수 있습니다</span></p>
     </section>
 
     <section data-step="pay" class="screen">
@@ -81,7 +83,7 @@
       <ul id="pay-list" class="item-list">
         <!-- screens.js가 결제 수단 목록을 채웁니다 -->
       </ul>
-      <p class="hint">결제 수단을 더블클릭(두 번 터치)하세요 · 아래로 드래그/스와이프하면 주문 확인으로 돌아갑니다</p>
+      <p class="hint"><span class="for-normal">결제 수단을 누르세요 · '이전'을 누르면 주문 확인으로 돌아갑니다</span><span class="for-reader">좌우로 밀어 결제 수단 이동 · 두 번 터치해 결제 · 아래로 밀면 주문 확인으로</span></p>
     </section>
 
     <section data-step="done" class="screen">
@@ -89,6 +91,7 @@
         <h2>주문이 완료되었습니다</h2>
         <p id="order-no" class="order-no"></p>
         <p id="paid-with" class="hint"></p>
+        <p class="hint">잠시 후 처음 화면으로 돌아갑니다</p>
       </div>
     </section>
   </main>
