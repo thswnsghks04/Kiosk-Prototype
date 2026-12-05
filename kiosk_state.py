@@ -60,3 +60,4 @@ class KioskSessionManager:
             "lastOrderNo": self.last_order_no,
             "steps": STEPS_6,
         }
+        
